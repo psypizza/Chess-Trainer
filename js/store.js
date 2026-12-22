@@ -1,6 +1,6 @@
 // Progress. Saved in this browser at once, and in the artifact's private per-person storage when that is available.
 const KEY = 'chess-trainer-v1';
-export const fresh = () => ({ v: 1, updated: 0, start: 1600, gameR: 1600, puzR: 1600, rated: 0, solved: 0, hist: [], motifs: {}, phases: {}, recent: [], bots: {}, drills: {}, days: {}, seen: [], set: { bot: 'ines', color: 'w', mode: 'coach', depth: 0, alert: 'motif', clock: '0', elo: 0, retry: true } });
+export const fresh = () => ({ v: 1, updated: 0, start: 1600, gameR: 1600, puzR: 1600, rated: 0, solved: 0, hist: [], motifs: {}, phases: {}, recent: [], bots: {}, drills: {}, days: {}, seen: [], rep: {}, set: { bot: 'ines', color: 'w', mode: 'coach', depth: 0, alert: 'motif', clock: '0', elo: 0, retry: true } });
 export const S = { p: fresh(), mistakes: {}, games: {}, live: null, sync: 'local' };
 let db = null, base = '', timer = 0, writing = false; const dirty = new Set();
 export const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -44,7 +44,7 @@ export function restore(text) {
   for (const [k, from, to] of [['m/', d.mistakes, S.mistakes], ['g/', d.games, S.games]]) for (const [id, x] of Object.entries(o(from) ? from : {})) if (/^\w{1,90}$/.test(id) && o(x)) { to[id] = x; save(k + id); }
   save();
 }
-export function reset(start) { const s = S.p.set; S.p = { ...fresh(), start, gameR: start, puzR: start, set: s }; save(); }
+export function reset(start) { const s = S.p.set, rep = S.p.rep || {}; S.p = { ...fresh(), start, gameR: start, puzR: start, set: s, rep }; save(); }
 
 // ---- ratings and training statistics
 const exp = (a, b) => 1 / (1 + 10 ** ((b - a) / 400));

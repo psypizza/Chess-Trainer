@@ -1,16 +1,16 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Chess trainer 1600 to 2000</title>
-<meta name="claude:search" content="A chess training app that runs Stockfish in the browser. Play coached or rated games against eight bots, watch bots play each other, solve rated tactics puzzles, practise endgames, and review pasted games with move-by-move explanations. A staircase shows the path from 1600 to 2000. Wood-coloured board, dark red header. Also: chess coach, chess tutor, bot arena, game analysis.">
+<meta name="claude:search" content="A chess training app that runs Stockfish in the browser. Play coached or rated games against eight bots, watch bots play each other, solve rated tactics puzzles, learn openings as deep as wanted with spaced repetition, practise endgames, and review pasted games with move-by-move explanations. A staircase shows the path from 1600 to 2000. Wood-coloured board, dark red header. Also: chess coach, chess tutor, bot arena, game analysis.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Chess trainer"><meta name="theme-color" content="#4a1a1c">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap">
 <link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/pieces.css"></head><body>
-<header><strong>Chess trainer</strong><nav class="scroll" id="nav"><a href="#today">Today</a><a href="#play">Play</a><a href="#arena">Arena</a><a href="#puzzles">Puzzles</a><a href="#endgames">Endgames</a><a href="#review">Review</a></nav><span id="status" role="status">Loading Stockfish</span></header>
+<header><strong>Chess trainer</strong><nav class="scroll" id="nav"><a href="#today">Today</a><a href="#play">Play</a><a href="#arena">Arena</a><a href="#puzzles">Puzzles</a><a href="#openings">Openings</a><a href="#endgames">Endgames</a><a href="#review">Review</a></nav><span id="status" role="status">Loading Stockfish</span></header>
 <main id="today-page" hidden></main>
 <main id="table" hidden>
  <section id="left"><div class="strip" id="top"></div><div id="bwrap"><div id="bar" title="Evaluation"><i></i><b></b></div><div id="board" tabindex="0" role="application" aria-label="Chess board"></div></div><div class="strip" id="bottom"></div>
  <form id="typed"><label for="san">Type a move</label><input id="san" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Nf3"><button>Play</button><button type="button" id="flip">Flip board</button></form></section>
  <section id="panel" aria-live="polite"></section>
 </main>
-<footer><p>Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL v3, <a href="engine/COPYING.txt">licence</a>). Rules: chess.js. Pieces: Colin M.L. Burnett, CC BY-SA 3.0. Openings: Lichess, CC0. Puzzles: Lichess, CC0.</p></footer>
+<footer><p>Engine: <a href="https://github.com/nmrugg/stockfish.js">Stockfish.js 19</a> (GPL v3, <a href="engine/COPYING.txt">licence</a>). Rules: chess.js. Pieces: Colin M.L. Burnett, CC BY-SA 3.0. Openings: Lichess, CC0. Puzzles and online games: Lichess, CC0. Tournament game statistics: <a href="https://database.lichess.org/#broadcasts">Lichess broadcasts</a>, CC BY-SA 4.0 (<a href="data/BOOK-LICENSE.txt">details</a>).</p></footer>
 <script type="module" src="js/app.js"></script></body></html>

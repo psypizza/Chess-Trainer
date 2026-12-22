@@ -14,3 +14,10 @@ Runs entirely in the browser with Stockfish 19 (lite, single-threaded). No build
 - `tools/build-*.mjs` rebuild the opening and puzzle files from Lichess data
 
 Licence: GPL-3.0-or-later, because it ships Stockfish (`engine/COPYING.txt`, source: https://github.com/nmrugg/stockfish.js). chess.js is BSD-2-Clause. CBurnett pieces are CC BY-SA 3.0. Lichess openings and puzzles are CC0.
+
+## Openings
+
+`js/openings.js` teaches lines with spaced repetition. Moves come from `data/book.json`, counted from Lichess tournament
+broadcasts (2200+) and online games (1600 to 2200); past the end of the book Stockfish continues the line.
+`tools/build-book.mjs` rebuilds the book (steps at the top of the file). `data/book.json` is CC BY-SA 4.0, see
+`data/BOOK-LICENSE.txt`. Plans for the main openings are in `js/guides.js`.

@@ -1,0 +1,10 @@
+data/book.json holds opening statistics counted from two sources.
+
+1. Tournament games between players rated 2200 or higher: Lichess broadcasts,
+   https://database.lichess.org/#broadcasts, Creative Commons Attribution-ShareAlike 4.0
+   (https://creativecommons.org/licenses/by-sa/4.0/). Changes: games were filtered by rating
+   and reduced to move counts and scores for each position.
+2. Online games between players rated 1600 to 2200: Lichess, CC0.
+
+data/book.json is therefore shared under CC BY-SA 4.0. data/lines.json comes from
+https://github.com/lichess-org/chess-openings (CC0).
