@@ -4,8 +4,8 @@ const F = 'abcdefgh';
 export class Board {
   constructor(el, onMove) {
     this.el = el; this.onMove = onMove; this.flip = false; this.movable = null; this.fen = null; this.pcs = new Map(); this.sel = null; this.marksMap = {};
-    el.innerHTML = '<div class="sqs"></div><svg class="arrows" viewBox="0 0 800 800" aria-hidden="true"></svg><div class="pcs"></div><div class="promo" hidden></div>';
-    [this.sqs, this.svg, this.layer, this.promo] = el.children;
+    el.innerHTML = '<div class="sqs"></div><svg class="arrows" viewBox="0 0 800 800" aria-hidden="true"></svg><div class="pcs"></div><div class="badges" aria-hidden="true"></div><div class="promo" hidden></div>';
+    [this.sqs, this.svg, this.layer, this.badgeEl, this.promo] = el.children;
     this._squares();
     el.addEventListener('pointerdown', e => this._down(e)); el.addEventListener('pointermove', e => this._move(e));
     el.addEventListener('pointerup', e => this._up(e)); el.addEventListener('pointercancel', () => this._drop());
@@ -18,7 +18,7 @@ export class Board {
     }
     this.sqs.innerHTML = h; this.byS = Object.fromEntries([...this.sqs.children].map(i => [i.dataset.s, i]));
   }
-  orient(black) { if (this.flip === !!black) return; this.flip = !!black; this._squares(); for (const [s, p] of this.pcs) this._place(p, s); this._paint(); this.arrows(this.arr); }
+  orient(black) { if (this.flip === !!black) return; this.flip = !!black; this._squares(); for (const [s, p] of this.pcs) this._place(p, s); this._paint(); this.arrows(this.arr); this.badges(this.bad); }
   _place(p, s) { const [x, y] = this._xy(s); p.style.transform = `translate(${x * 100}%,${y * 100}%)`; }
   set(fen, last) {
     this.promo.hidden = true;
@@ -45,6 +45,8 @@ export class Board {
       for (const x of ['good', 'bad', 'hint']) c.toggle(x, this.marksMap[s] === x);
     }
   }
+  // [{s: square, k: grade, t: symbol}] drawn on the corner of a square
+  badges(a = []) { this.bad = a; this.badgeEl.innerHTML = a.map(({ s, k, t }) => { const [x, y] = this._xy(s); return `<b class="g-${k}" style="left:${Math.min(x * 12.5 + 8.6, 93.4)}%;top:${Math.max(y * 12.5 - 2.4, .4)}%">${t}</b>`; }).join(''); }
   arrows(a = []) {
     this.arr = a;
     this.svg.innerHTML = a.map(({ u, k = 'best' }) => {

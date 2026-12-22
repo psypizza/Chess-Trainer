@@ -4,7 +4,7 @@ import { cpOf, winPct, evalText } from './engine.js';
 import { VAL, NAME, MOTIF, motifs, lineGain, lineText, play, uci, other, pieces, hanging, flip, see } from './tactics.js';
 
 export const GRADE = {
-  brilliant: ['Brilliant', '!!', 'good'], great: ['Only move', '!', 'good'], best: ['Best', '', 'good'], excellent: ['Excellent', '', 'good'], good: ['Good', '', 'good'], book: ['Book', '', 'good'],
+  brilliant: ['Brilliant', '!!', 'good'], great: ['Great', '!', 'good'], best: ['Best', '', 'good'], excellent: ['Excellent', '', 'good'], good: ['Good', '', 'good'], book: ['Book', '', 'good'],
   inaccuracy: ['Inaccuracy', '?!', 'warn'], miss: ['Missed chance', '?!', 'warn'], mistake: ['Mistake', '?', 'bad'], blunder: ['Blunder', '??', 'bad']
 };
 const pts = g => g >= 9 ? 'a queen' : g >= 5 ? 'a rook' : g >= 3 ? 'a piece' : g >= 2 ? 'the exchange or two pawns' : 'a pawn';
@@ -143,7 +143,8 @@ export function explain({ a, move, after, prev, depth = 2, who = 'you', inBook, 
       paras.push(`${back ? 'The trouble starts with the recapture' : 'The problem is'} ${rs}${rm[0] ? `, which ${rm[0].text}` : ''}.` + (rep.mate > 0 ? ` It leads to mate in ${rep.mate}.` : lg.gain >= 1 ? ` It costs about ${pts(lg.gain)}.` : g.cp > 60 ? ' It gives back part of the advantage.' : ' It hands over the initiative.') + (depth > 1 ? ` Line: ${lineText(move.after, rep.pv, depth === 3 ? 8 : 4)}.` : ''));
     }
     const t = g.moment, bm = motifs(a.fen, best.pv[0], best.pv), bi = ideas(a.fen, best.pv[0]), bs = sanOf(a.fen, best.pv[0]);
-    paras.push(`${t ? 'The chance was' : 'Better was'} ${bs}: it ${(bm[0] || {}).text || bi[0]}.` + (best.mate > 0 ? ` That mates in ${best.mate}.` : t && t.gain >= 1.5 ? ` It wins ${pts(t.gain)}.` : '') + (depth > 1 ? ` Line: ${lineText(a.fen, best.pv, depth === 3 ? 8 : 4)}.` : ''));
+    const prize = t && (t.kind === 'sacrifice' ? 'brilliant' : t.gap >= 18 ? 'great' : '');
+    paras.push(`${prize ? `${I[0].toUpperCase() + I.slice(1)} missed a ${prize} move,` : t ? 'The chance was' : 'Better was'} ${bs}: it ${(bm[0] || {}).text || bi[0]}.` + (best.mate > 0 ? ` That mates in ${best.mate}.` : t && t.gain >= 1.5 ? ` It wins ${pts(t.gain)}.` : '') + (depth > 1 ? ` Line: ${lineText(a.fen, best.pv, depth === 3 ? 8 : 4)}.` : ''));
   } else if (depth === 3 && u !== best.pv[0] && g.key !== 'book') paras.push(`The engine slightly prefers ${sanOf(a.fen, best.pv[0])}, which ${ideas(a.fen, best.pv[0])[0]}.`);
   // 3. deeper context
   if (depth === 3) {
