@@ -21,3 +21,8 @@ Licence: GPL-3.0-or-later, because it ships Stockfish (`engine/COPYING.txt`, sou
 broadcasts (2200+) and online games (1600 to 2200); past the end of the book Stockfish continues the line.
 `tools/build-book.mjs` rebuilds the book (steps at the top of the file). `data/book.json` is CC BY-SA 4.0, see
 `data/BOOK-LICENSE.txt`. Plans for the main openings are in `js/guides.js`.
+
+## Chess.com games
+
+`js/games.js` reads a player's finished games from chess.com's public data (username only) straight into the browser. It
+reports how each opening is really played, finds repeated opening errors, and searches games for missed and played tactics.

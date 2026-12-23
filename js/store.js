@@ -44,7 +44,7 @@ export function restore(text) {
   for (const [k, from, to] of [['m/', d.mistakes, S.mistakes], ['g/', d.games, S.games]]) for (const [id, x] of Object.entries(o(from) ? from : {})) if (/^\w{1,90}$/.test(id) && o(x)) { to[id] = x; save(k + id); }
   save();
 }
-export function reset(start) { const s = S.p.set, rep = S.p.rep || {}; S.p = { ...fresh(), start, gameR: start, puzR: start, set: s, rep }; save(); }
+export function reset(start) { const s = S.p.set, rep = S.p.rep || {}, cc = S.p.cc; S.p = { ...fresh(), start, gameR: start, puzR: start, set: s, rep, ...(cc && { cc }) }; save(); }
 
 // ---- ratings and training statistics
 const exp = (a, b) => 1 / (1 + 10 ** ((b - a) / 400));

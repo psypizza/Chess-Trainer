@@ -6,6 +6,7 @@ import { BOTS, bot, strength, pickMove } from './bots.js';
 import { S, load, save, saveLive, connect, reset, backup, restore, rate, tally, did, streak, today, addMistake, gradeMistake, due } from './store.js';
 import { STAGES, DRILLS, stage, gates } from './course.js';
 import { Board } from './board.js';
+import { makeGames } from './games.js';
 import { makeOpenings, loadBook, theoryEnd } from './openings.js';
 
 const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), wait = ms => new Promise(r => setTimeout(r, ms));
@@ -169,7 +170,7 @@ const Play = {
   review() { Review.open(this.g.id); location.hash = 'review'; }, ask() { const h = this.g.chess.history(); askCoach(board.fen, h[this.g.at - 1]); }
 };
 const copy = (t, b) => navigator.clipboard.writeText(t).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Copy was blocked'; });
-function keep(a, m, n) { const top = a.lines[0], ok = a.lines.filter(l => winPct(cpOf(top)) - winPct(cpOf(l)) < 3).map(l => l.pv[0]); if (winPct(cpOf(top)) < 25) return false; return addMistake({ fen: a.fen, ok, pv: top.pv.slice(0, 9), san: n.bestSan, played: m.san, playedU: uci(m), text: n.paras.slice(1).join(' '), keys: n.moment?.keys || [] }); }
+function keep(a, m, n, only) { if (only && n.drop < 8) return false; const top = a.lines[0], ok = a.lines.filter(l => winPct(cpOf(top)) - winPct(cpOf(l)) < 3).map(l => l.pv[0]); if (winPct(cpOf(top)) < 25) return false; return addMistake({ fen: a.fen, ok, pv: top.pv.slice(0, 9), san: n.bestSan, played: m.san, playedU: uci(m), text: n.paras.slice(1).join(' '), keys: n.moment?.keys || [] }); }
 
 // ---------- Arena
 const Arena = {
@@ -268,7 +269,16 @@ const Puz = {
 const weak = () => Object.entries(S.p.motifs).filter(([k, [n]]) => MOTIF[k] && n >= 4).map(([k, [n, o]]) => ({ k, n: Math.round(n), pct: o / n })).sort((a, b) => a.pct - b.pct);
 
 // ---------- Openings
+const Mine = makeGames({
+  board, esc, opt, panel, bar, strip, anal, movesHtml, active: o => mode === o, stop: () => brain?.stop(), ready: () => openReady,
+  nameAt: fen => openings[fen.split(' ').slice(0, 3).join(' ')]?.slice(4), keep: (a, m, n, quiet) => keep(a, m, n, quiet),
+  noteTag: k => k === 'tactic' ? '<b class="mk g-miss">?!</b>' : `<b class="mk g-${k}">${GRADE[k][1]}</b>`,
+  review: (pgn, color, at) => { Review.tk++; Review.load(pgn, color); Review.g.cc = true; Review.g.want = at; location.hash = 'review'; },
+  explore: (path, color) => { Open.r = null; Open.view = 'explore'; Open.back = 'home'; Open.trail = path.slice(); Open.pathTo = path.slice(); board.orient(color === 'b'); location.hash = 'openings'; },
+  learn: (name, color, path) => { Open.view = 'rep'; Open.add(name, color, path, true); location.hash = 'openings'; }, practise: () => { Puz.kind = 'mine'; Puz.p = null; location.hash = 'puzzles'; }
+});
 const Open = makeOpenings({
+  own: Mine,
   board, esc, opt, panel, bar, strip, anal, movesHtml, white, active: o => mode === o, stop: () => brain?.stop(),
   openingName: path => { const c = new Chess(); let n = ''; for (const u of path) { if (!play(c, u)) break; n = openings[c.fen().split(' ').slice(0, 3).join(' ')]?.slice(4) || n; } return n; },
   playFrom: (path, color) => { const c = new Chess(); path.forEach(u => play(c, u)); Play.setup = false; Play.begin(undefined, { color, mode: 'coach', clock: '0' }); Play.g.chess.loadPgn(c.pgn()); Play.g.at = c.history().length; location.hash = 'play'; }
@@ -309,7 +319,7 @@ const Review = {
       if (i && prev) { const m = g.h[i - 1], n = explain({ a: prev, move: m, after: a, prev: g.h[i - 2], depth: 3, who: m.color === g.color ? 'you' : 'arena', inBook: i <= 24 && inBook(m.after), opening: openings[m.after.split(' ').slice(0, 3).join(' ')]?.slice(4) }); g.notes[i - 1] = n; if (m.color === g.color && ['miss', 'mistake', 'blunder'].includes(n.key) && (!g.rec || !g.rec.done) && keep(prev, m, n)) g.added = (g.added || 0) + 1; }
       prev = a; g.prog = (i + 1) / fens.length; const p = $('prog'); if (p) p.value = g.prog;
     }
-    g.ready = true; this.sum(g); if (g.h[0].before === new Chess().fen()) loadBook().then(() => { g.theory = theoryEnd(g.h, g.color); if (mode === this && this.g === g) this.draw(); }).catch(() => { }); const first = g.notes.findIndex((n, i) => n && g.h[i].color === g.color && GRADE[n.key][2] === 'bad'); g.at = first >= 0 ? first + 1 : g.h.length; this.draw();
+    g.ready = true; this.sum(g); if (g.h[0].before === new Chess().fen()) loadBook().then(() => { g.theory = theoryEnd(g.h, g.color); if (mode === this && this.g === g) this.draw(); }).catch(() => { }); const first = g.notes.findIndex((n, i) => n && g.h[i].color === g.color && GRADE[n.key][2] === 'bad'); g.at = g.want || (first >= 0 ? first + 1 : g.h.length); this.draw();
   },
   sum(g) {
     const of = c => { const n = g.notes.filter((x, i) => x && g.h[i].color === c); return { acc: n.length ? n.reduce((s, x) => s + accuracy(x.drop), 0) / n.length : 0, bl: n.filter(x => x.key === 'blunder' || x.key === 'miss' && x.drop >= 15).length, mi: n.filter(x => ['mistake', 'miss'].includes(x.key)).length, best: n.filter(x => ['best', 'great', 'brilliant'].includes(x.key)).length, n: n.length }; }; g.s = { w: of('w'), b: of('b') }; const r = g.rec; if (!r || r.done) return;
@@ -320,12 +330,12 @@ const Review = {
   draw() {
     const g = this.g; if (this.pending && g) this.run();
     if (!g) { bar(null); board.movable = null; board.set(new Chess().fen()); board.arrows([]); board.mark(); strip('top', ''); strip('bottom', ''); const list = Object.values(S.games).sort((a, b) => b.t - a.t).slice(0, 25);
-      return panel(`<h2>Review a game</h2><form data-act="paste" class="key"><label for="pgn">Paste a PGN from any site</label><textarea id="pgn" placeholder="1. e4 e5 2. Nf3 Nc6"></textarea><p id="pgn-err" class="tag bad"></p><div class="row"><label for="pc-s">You played</label><select id="pc-s" style="width:auto">${opt([['w', 'White'], ['b', 'Black']], 'w')}</select><button class="go">Analyse</button></div></form><div class="key"><h3>Games played here</h3>${list.length ? list.map(x => `<button data-act="pickGame" data-id="${x.id}">${x.score === 1 ? 'Won' : x.score ? 'Drew' : 'Lost'} against ${esc(x.opp)} ${x.elo} <span class="soft">${new Date(x.t).toLocaleDateString()}${x.rated ? ', test' : ''}${x.done ? `, accuracy ${x.acc}` : ', not reviewed yet'}</span></button>`).join('') : '<p class="soft">Finished games are listed here. Reviewing test games is what fills in your stage progress.</p>'}</div>`); }
+      return panel(`<h2>Review a game</h2><div class="key"><button data-act="toMine"><b>My chess.com games</b> <span class="soft">${Mine.has() ? `${Mine.count()} imported` : 'bring in your past games'}</span></button></div><form data-act="paste" class="key"><label for="pgn">Paste a PGN from any site</label><textarea id="pgn" placeholder="1. e4 e5 2. Nf3 Nc6"></textarea><p id="pgn-err" class="tag bad"></p><div class="row"><label for="pc-s">You played</label><select id="pc-s" style="width:auto">${opt([['w', 'White'], ['b', 'Black']], 'w')}</select><button class="go">Analyse</button></div></form><div class="key"><h3>Games played here</h3>${list.length ? list.map(x => `<button data-act="pickGame" data-id="${x.id}">${x.score === 1 ? 'Won' : x.score ? 'Drew' : 'Lost'} against ${esc(x.opp)} ${x.elo} <span class="soft">${new Date(x.t).toLocaleDateString()}${x.rated ? ', test' : ''}${x.done ? `, accuracy ${x.acc}` : ', not reviewed yet'}</span></button>`).join('') : '<p class="soft">Finished games are listed here. Reviewing test games is what fills in your stage progress.</p>'}</div>`); }
     const m = g.h[g.at - 1], n = g.notes[g.at - 1]; board.movable = null; board.set(m ? m.after : g.h[0].before, m && uci(m)); if (g.cps[g.at] != null) bar(g.cps[g.at]); board.arrows(n && m && n.best !== uci(m) && GRADE[n.key][2] !== 'good' ? [] : []);
     board.badges(badge(m, n)); if (n && GRADE[n.key][2] !== 'good') board.mark({ [m.to]: 'bad' }); else board.mark(); const hd = g.chess.getHeaders(), nm = c => esc(g.rec ? (c === g.color ? 'You' : g.rec.opp) : hd[c === 'w' ? 'White' : 'Black'] && hd[c === 'w' ? 'White' : 'Black'] !== '?' ? hd[c === 'w' ? 'White' : 'Black'] : c === 'w' ? 'White' : 'Black'), st = c => g.s ? ` <small>accuracy ${g.s[c].acc.toFixed(0)}, blunders ${g.s[c].bl}, mistakes ${g.s[c].mi}</small>` : ''; strips(nm('w') + st('w'), nm('b') + st('b'));
     let x = ''; if (!g.ready) x += `<div class="say"><p>Stockfish is going through ${g.h.length} moves.</p><progress id="prog" max="1" value="${g.prog}"></progress></div>`;
-    else { x += `<div class="evbox"><svg class="graph" id="ev" role="img" aria-label="Evaluation through the game, White's view"></svg><p class="soft" id="ev-t">Up is good for White. Red dots are your mistakes, green dots your great and brilliant moves. Tap to jump.</p></div><div class="row tally"><span class="soft">${g.rec ? 'Your moves' : g.color === 'w' ? 'White' : 'Black'}</span>${['brilliant', 'great', 'best', 'miss', 'mistake', 'blunder'].map(k => { const c = g.notes.filter((z, i) => z?.key === k && g.h[i].color === g.color).length; return `<button data-act="jump" data-k="${k}" ${c ? '' : 'disabled'}><b class="g-${k}">${GRADE[k][1] || '★'}</b>${c} ${GRADE[k][0].toLowerCase()}</button>`; }).join('')}</div>`; if (g.added) x += `<p class="soft evbox">${g.added} position${g.added > 1 ? 's' : ''} from this game added to My own mistakes.</p>`; }
-    const th = g.theory; if (th) x += `<p class="evbox">${th.known ? `<b>Opening:</b> both sides followed known moves up to move ${Math.ceil(th.i / 2)}.` : `<b>Opening:</b> ${th.mine ? (g.rec ? 'you' : g.color === 'w' ? 'White' : 'Black') : 'your opponent'} left the usual moves with ${Math.floor(th.i / 2) + 1}${th.i % 2 ? '…' : '.'} ${esc(th.san)}. Strong players prefer ${esc(th.best.filter(Boolean).join(', '))}.`}</p><div class="row evbox"><button data-act="toTheory">Look at it in Openings</button></div>`;
+    else { x += `<div class="evbox"><svg class="graph" id="ev" role="img" aria-label="Evaluation through the game, White's view"></svg><p class="soft" id="ev-t">Up is good for White. Red dots are your mistakes, green dots your great and brilliant moves. Tap to jump.</p></div><div class="row tally"><span class="soft">${g.rec || g.cc ? 'Your moves' : g.color === 'w' ? 'White' : 'Black'}</span>${['brilliant', 'great', 'best', 'miss', 'mistake', 'blunder'].map(k => { const c = g.notes.filter((z, i) => z?.key === k && g.h[i].color === g.color).length; return `<button data-act="jump" data-k="${k}" ${c ? '' : 'disabled'}><b class="g-${k}">${GRADE[k][1] || '★'}</b>${c} ${GRADE[k][0].toLowerCase()}</button>`; }).join('')}</div>`; if (g.added) x += `<p class="soft evbox">${g.added} position${g.added > 1 ? 's' : ''} from this game added to My own mistakes.</p>`; }
+    const th = g.theory; if (th) x += `<p class="evbox">${th.known ? `<b>Opening:</b> both sides followed known moves up to move ${Math.ceil(th.i / 2)}.` : `<b>Opening:</b> ${th.mine ? (g.rec || g.cc ? 'you' : g.color === 'w' ? 'White' : 'Black') : 'your opponent'} left the usual moves with ${Math.floor(th.i / 2) + 1}${th.i % 2 ? '…' : '.'} ${esc(th.san)}. Strong players prefer ${esc(th.best.filter(Boolean).join(', '))}.`}</p><div class="row evbox"><button data-act="toTheory">Look at it in Openings</button></div>`;
     if (n) x += noteHtml(n, `${Math.ceil(g.at / 2)}${m.color === 'w' ? '.' : '…'} ${esc(m.san)}`) + (GRADE[n.key][2] !== 'good' ? `<div class="row"><button data-act="better">Show ${esc(n.bestSan)} on the board</button></div>` : '');
     x += `<div class="row navrow"><button data-act="nav" data-d="-1" aria-label="Previous move">Back</button><button data-act="nav" data-d="1" aria-label="Next move">Forward</button><button data-act="keyNext" ${g.ready ? '' : 'disabled'}>Next key moment</button></div><div class="row late"><button data-act="leave">Other game</button><button data-act="copy">Copy PGN</button></div>` + movesHtml(g.h, g.notes, g.at, +(g.h[0].before.split(' ')[5])) + (g.ready ? askHtml() : ''); panel(x); if (g.ready) this.graph();
   },
@@ -337,6 +347,7 @@ const Review = {
   better() { const g = this.g, m = g.h[g.at - 1], n = g.notes[g.at - 1]; board.set(m.before); board.badges(); board.arrows([{ u: uci(m), k: 'bad' }, { u: n.best, k: 'good' }]); board.mark(); },
   paste() { try { this.load($('pgn').value.trim(), $('pc-s').value); } catch { $('pgn-err').textContent = 'That PGN could not be read. Paste the full move text of one game.'; } },
   pickGame(b) { this.open(b.dataset.id); }, leave() { this.tk++; brain?.stop(); this.g = null; this.draw(); }, copy(b) { copy(this.g.chess.pgn(), b); }, nav(b) { this.step(+b.dataset.d); }, step(d) { const g = this.g; if (!g) return; const n = g.at + d; if (n < 0 || n > g.h.length) return; g.at = n; this.draw(); }, goto(b) { this.g.at = +b.dataset.i; this.draw(); },
+  toMine() { location.hash = 'games'; },
   toTheory() { const g = this.g; Open.r = null; Open.view = 'explore'; Open.back = 'home'; Open.trail = g.h.slice(0, g.theory.i + 1).map(uci); Open.pathTo = g.h.slice(0, g.theory.i).map(uci); location.hash = 'openings'; },
   jump(b) { const g = this.g, L = g.h.length; for (let k = 0, i = g.at; k < L; k++, i++) if (g.notes[i % L]?.key === b.dataset.k && g.h[i % L].color === g.color) { g.at = i % L + 1; return this.draw(); } },
   keyNext() { const g = this.g, f = i => g.notes[i] && g.h[i].color === g.color && (GRADE[g.notes[i].key][2] !== 'good' || ['brilliant', 'great'].includes(g.notes[i].key)); let i = g.at; for (let k = 0; k < g.h.length; k++, i++) if (f(i % g.h.length)) { g.at = i % g.h.length + 1; return this.draw(); } }, ask() { askCoach(board.fen, this.g.h[this.g.at - 1]?.san); }
@@ -359,14 +370,14 @@ function drawToday() {
 }
 
 // ---------- routes
-const MODES = { play: Play, arena: Arena, puzzles: Puz, openings: Open, endgames: End, review: Review };
+const MODES = { play: Play, games: Mine, arena: Arena, puzzles: Puz, openings: Open, endgames: End, review: Review };
 function route() {
-  const k = location.hash.slice(1), m = MODES[k]; mode?.hide?.(); mode = m || null; board.badges(); $('today-page').hidden = !!m; $('table').hidden = !m; document.querySelectorAll('#nav a').forEach(a => a.hash === '#' + (m ? k : 'today') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); $('typed').hidden = k === 'review'; const on = document.querySelector('#nav [aria-current]'); if (on) $('nav').scrollLeft = on.offsetLeft - 120; scrollTo(0, 0); m ? m.show() : drawToday();
+  const k = location.hash.slice(1), m = MODES[k]; mode?.hide?.(); mode = m || null; board.badges(); $('today-page').hidden = !!m; $('table').hidden = !m; document.querySelectorAll('#nav a').forEach(a => a.hash === '#' + (m ? k : 'today') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); $('typed').hidden = k === 'review' || k === 'games'; const on = document.querySelector('#nav [aria-current]'); if (on) $('nav').scrollLeft = on.offsetLeft - 120; scrollTo(0, 0); m ? m.show() : drawToday();
 }
 addEventListener('hashchange', route); addEventListener('resize', () => { if (mode === Review && Review.g?.ready) Review.graph(); });
 const json = async u => { const r = await fetch(u); if (!r.ok) throw new Error(u); return r.json(); };
-json('data/openings.json').then(o => { openings = o; }).catch(() => { });
+const openReady = json('data/openings.json').then(o => { openings = o; }).catch(() => { });
 json('data/puzzles.json').then(rows => { puzzles = rows.map(([id, fen, line, r, keys]) => ({ id, fen, line: line.split(' '), r, keys: keys.split(' ') })); if (mode === Puz && !Puz.p) Puz.show(); }).catch(() => status('The puzzle file could not be loaded'));
 route(); connect(fresh => { status(); if (fresh && !mode) drawToday(); });
 window.claude?.use?.('sample').then(s => { sample = s; if (mode && mode !== Puz) mode.draw(); }).catch(() => { });
-window.trainer = { Open, Play, Arena, Puz, End, Review, S, board };   // handy in the console and for tests
+window.trainer = { Mine, Open, Play, Arena, Puz, End, Review, S, board };   // handy in the console and for tests

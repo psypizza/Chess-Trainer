@@ -23,17 +23,19 @@ export const loadBook = () => loading ||= Promise.all(['data/book.json', 'data/l
     // A game can leave the book and come back to it by another move order, so remember every position seen.
     at(path) { const c = new Chess(); let id = 0; for (const u of path) { const e = id >= 0 && this.node(id).find(x => x.u === u); if (!play(c, u)) return []; id = e ? e.to : -1; const k = epd(c); if (id >= 0) at.set(k, id); else if (at.has(k)) id = at.get(k); } return this.node(id); } };
 }).catch(e => { loading = null; throw e; });
+export const bookAt = path => book ? book.at(path) : [];
+export const lineFor = name => lines.filter(l => l[1] === name).sort((a, b) => a[2].length - b[2].length)[0]?.[2].split(' ');
 export const theoryEnd = (hist, color) => {   // first move by color that strong players do not play, while the position is still theirs
   if (!book) return null; for (let i = 0; i < Math.min(hist.length, 40); i++) { const n = book.at(hist.slice(0, i).map(uci)), M = n.reduce((s, x) => s + x.m, 0); if (M < 15) return { i, known: true }; const e = n.find(x => x.u === uci(hist[i])); if (!e || e.m / M < .03) return { i, mine: hist[i].color === color, san: hist[i].san, best: n.filter(x => x !== e && x.m / M >= .05).sort((x, y) => y.m - x.m).slice(0, 3).map(x => play(new Chess(hist[i].before), x.u)?.san) }; } return null;
 };
 
 export function makeOpenings(ctx) {
-  const { board, esc, opt, panel, bar, strip, anal, openingName, movesHtml, white } = ctx;
+  const { board, esc, opt, panel, bar, strip, anal, own, openingName, movesHtml, white } = ctx;
   const reps = () => S.p.rep ||= {}, card = (r, k) => (r.cards ||= {})[k], dueOf = r => Object.entries(r.cards || {}).filter(([, c]) => c.d <= Date.now()), allDue = () => Object.values(reps()).reduce((n, r) => n + dueOf(r).length, 0);
   const known = r => Object.values(r.cards || {}).filter(c => c.b > 0).length;
   const O = {
     view: 'home', r: null, tk: 0, find: '', chess: new Chess(), path: [], notes: [], at: 0, allDue,
-    async show() { this.tk++; if (!book) { board.movable = null; board.set(new Chess().fen()); bar(null); strip('top', ''); strip('bottom', ''); panel('<div class="say"><p>Loading the opening book.</p></div>'); try { await loadBook(); } catch { return panel('<div class="alert danger"><p>The opening book could not be loaded. Check your connection.</p><div class="row"><button data-act="show">Try again</button></div></div>'); } if (!ctx.active(this)) return; } if (this.view === 'learn' && this.state === 'busy') this.view = 'rep'; if (this.view === 'explore') { const p = this.pathTo || this.path; this.pathTo = null; return this.goPath(p); } this.draw(); },
+    async show() { this.tk++; if (!book) { board.movable = null; board.set(new Chess().fen()); bar(null); strip('top', ''); strip('bottom', ''); panel('<div class="say"><p>Loading the opening book.</p></div>'); try { await loadBook(); } catch { return panel('<div class="alert danger"><p>The opening book could not be loaded. Check your connection.</p><div class="row"><button data-act="show">Try again</button></div></div>'); } if (!ctx.active(this)) return; } if (own.has()) own.prepare().then(() => { if (ctx.active(this) && (this.view === 'explore' || this.view === 'learn')) this.draw(); }).catch(() => { }); if (this.view === 'learn' && this.state === 'busy') this.view = 'rep'; if (this.view === 'explore') { const p = this.pathTo || this.path; this.pathTo = null; return this.goPath(p); } this.draw(); },
     hide() { document.body.classList.remove('list'); this.tk++; ctx.stop(); },
     save() { save(); },
     pos() { return book.at(this.path); },
@@ -116,7 +118,7 @@ export function makeOpenings(ctx) {
     },
     addHere(b) { const nm = openingName(this.path) || 'My line'; this.add(nm, b.dataset.c, this.path.slice()); },
     // ---- managing
-    add(name, side, path) { const same = Object.values(reps()).find(r => r.side === side && r.path.join(' ') === path.join(' ')); if (!same) { const id = 'o' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36); reps()[id] = { id, name, side, path, depth: Math.max(10, Math.ceil(path.length / 2) + 4), width: 2, cards: {}, over: {}, seen: {} }; reps()[id].depth = DEPTH.map(d => d[0]).find(d => d >= reps()[id].depth) || 40; this.r = reps()[id]; } else this.r = same; this.view = 'rep'; this.save(); this.draw(); },
+    add(name, side, path, quiet) { const same = Object.values(reps()).find(r => r.side === side && r.path.join(' ') === path.join(' ')); if (!same) { const id = 'o' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36); reps()[id] = { id, name, side, path, depth: Math.max(10, Math.ceil(path.length / 2) + 4), width: 2, cards: {}, over: {}, seen: {} }; reps()[id].depth = DEPTH.map(d => d[0]).find(d => d >= reps()[id].depth) || 40; this.r = reps()[id]; } else this.r = same; this.view = 'rep'; this.save(); if (!quiet) this.draw(); },
     take(b) { const l = lines[+b.dataset.n]; this.add(l[1], b.dataset.c, l[2].split(' ')); }, open(b) { this.r = reps()[b.dataset.id]; this.view = 'rep'; this.sure = false; this.draw(); }, home() { this.view = 'home'; this.draw(); }, exit() { this.tk++; ctx.stop(); this.view = this.back; this.draw(); },
     setDepth(b) { this.r.depth = +b.value; this.save(); this.draw(); }, setWidth(b) { this.r.width = +b.value; this.save(); this.draw(); }, remove() { if (!this.sure) { this.sure = true; return this.draw(); } this.sure = false; delete reps()[this.r.id]; this.r = null; this.view = 'home'; this.save(); this.draw(); },
     search() { this.find = document.getElementById('oq').value; this.draw(); },
@@ -130,7 +132,7 @@ export function makeOpenings(ctx) {
       strip('top', `${esc(nm)}`); strip('bottom', `You play ${side} <small>move ${st === 'end' ? Math.ceil(this.path.length / 2) : Math.floor(this.path.length / 2) + 1}${this.mode === 'new' ? ` of ${Math.max(r.depth, Math.ceil(r.path.length / 2) + 1)}` : this.mode === 'due' ? `, ${this.queue.length} more to review` : ''}</small>`);
       if (st === 'teach') board.arrows([{ u: this.want, k: 'good' }]); if (st === 'wrong') board.arrows([...(this.wrong.u ? [{ u: this.wrong.u, k: 'bad' }] : []), { u: this.want, k: 'good' }]);
       let x = ''; const san = this.want && mine && st !== 'end' && st !== 'got' && st !== 'busy' ? play(new Chess(this.chess.fen()), this.want)?.san : '';
-      if (st === 'teach') { const n = this.note(this.want, true, this.why(r)); x += `<div class="alert"><p><b>New move: ${esc(san)}.</b> Play it on the board.</p>${n.paras.map(p => `<p>${esc(p)}</p>`).join('')}${this.hintMsg ? `<p><b>${esc(this.hintMsg)}</b></p>` : ''}</div>`; }
+      if (st === 'teach') { const n = this.note(this.want, true, this.why(r)); x += `<div class="alert"><p><b>New move: ${esc(san)}.</b> Play it on the board.</p>${n.paras.map(p => `<p>${esc(p)}</p>`).join('')}${this.hintMsg ? `<p><b>${esc(this.hintMsg)}</b></p>` : ''}</div>${own.line(this.chess.fen(), r.side)}`; }
       if (st === 'ask') x += `<div class="alert"><p><b>Your move.</b> ${esc(this.hintMsg || 'What do you play here?')}</p><div class="row"><button data-act="showIt">Show me</button></div></div>`;
       if (st === 'wrong') { x += `<div class="alert danger"><p><b>${this.wrong.u ? `${esc(this.wrong.san)} is not your line.` : 'Here it is.'}</b></p>${this.wrong.paras.filter(Boolean).map(p => `<p>${esc(p)}</p>`).join('')}${this.wrong.u ? `<p>Play ${esc(san)} to continue. It will come back soon.</p>` : ''}</div>`; }
       if (st === 'got') x += `<div class="row navrow"><button class="go" data-act="nextDue">${this.queue.length ? 'Next position' : 'Finish'}</button></div>`;
@@ -164,7 +166,7 @@ export function makeOpenings(ctx) {
       ${canSet ? was ? `<p class="soft">${esc(lastSan)} is your move here.</p>` : `<div class="row"><button class="go" data-act="mine">Make ${esc(lastSan)} my move here</button></div>` : ''}
       ${rows ? `<div class="btable"><p><span>Move</span><span>Strong players</span><span>Your level</span><span>Score</span></p>${rows}</div><p class="soft">Score is for the side to move.${this.chosen ? ' ★ is your move.' : ''} Tap a move to play it.</p>` : '<p>No games in the book reach this position. Stockfish can still guide you.</p>'}
       ${a ? `<div class="say"><h3>Stockfish</h3>${a.lines.slice(0, 3).map(l => `<p><b>${evalText(cpOf(l) * (w ? 1 : -1))}</b> ${esc(lineText(c.fen(), l.pv, 8))}</p>`).join('')}</div>` : c.isGameOver() ? '' : '<div class="say"><p>Stockfish is looking.</p></div>'}
-      <div class="row"><button data-act="addHere" data-c="w" ${this.path.length ? '' : 'disabled'}>Learn this as White</button><button data-act="addHere" data-c="b" ${this.path.length ? '' : 'disabled'}>Learn this as Black</button></div>${this.guideHtml(nm, r?.side || (w ? 'w' : 'b'), false)}${this.trail.length ? this.movesHtml(this.trail, this.path.length) : ''}`);
+      ${own.line(c.fen(), 'w', true)}${own.line(c.fen(), 'b', true)}<div class="row"><button data-act="addHere" data-c="w" ${this.path.length ? '' : 'disabled'}>Learn this as White</button><button data-act="addHere" data-c="b" ${this.path.length ? '' : 'disabled'}>Learn this as Black</button></div>${this.guideHtml(nm, r?.side || (w ? 'w' : 'b'), false)}${this.trail.length ? this.movesHtml(this.trail, this.path.length) : ''}`);
     }
   };
   return O;
