@@ -6,7 +6,7 @@ import { play, uci } from './tactics.js';
 import { grade, explain, GRADE } from './coach.js';
 import { loadBook, bookAt, lineFor } from './openings.js';
 
-const API = 'https://api.chess.com/pub/player/', KEY = 'chess-trainer-cc', MAX = 1500, PLY = 24, SPANS = [[3, 'Last 3 months'], [12, 'Last 12 months'], [36, 'Last 3 years'], [999, 'Everything']];
+const API = 'https://api.chess.com/pub/player/', KEY = 'chess-trainer-cc', MAX = 1500, PACE = 1200, PLY = 24, SPANS = [[3, 'Last 3 months'], [12, 'Last 12 months'], [36, 'Last 3 years'], [999, 'Everything']];
 const KINDS = [['std', 'All except bullet'], ['rapid', 'Rapid'], ['blitz', 'Blitz'], ['bullet', 'Bullet'], ['daily', 'Daily'], ['all', 'Everything']];
 const epd = f => f.split(' ').slice(0, 4).join(' '), wait = ms => new Promise(r => setTimeout(r, ms)), pct = (s, n) => Math.round(s / n * 100) + '%', times = n => n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times', moveNo = i => Math.floor(i / 2) + 1 + (i % 2 ? '…' : '.');
 const DRAWS = ['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient'];
@@ -22,7 +22,7 @@ export function slim(g, user) {
 async function get(url) {
   for (let i = 0; ; i++) {
     let r; try { r = await fetch(url); } catch { throw new Error('Chess.com could not be reached. Check your connection and try again.'); }
-    if (r.ok) return r.json(); if (r.status === 404 || r.status === 410) throw new Error('Chess.com has no player with that username. Check the spelling.'); if (r.status === 429 && i < 4) { await wait(1500 * (i + 1)); continue; }
+    if (r.ok) { try { return await r.json(); } catch { throw new Error('Chess.com sent an answer that could not be read. Try again later.'); } } if (r.status === 404 || r.status === 410) throw new Error('Chess.com has no player with that username. Check the spelling.'); if (r.status === 429 && i < 2) { await wait(5000 * (i + 1)); continue; } if (r.status === 429 || r.status === 403) throw Object.assign(new Error('Chess.com is limiting downloads right now. Wait about an hour, then try again.'), { slow: true });
     throw new Error(`Chess.com answered with an error (${r.status}). Try again in a few minutes.`);
   }
 }
@@ -57,18 +57,18 @@ export function makeGames(ctx) {
 
     // ---- import
     async connect(f) { const u = document.getElementById('cc-u').value.trim().replace(/^@/, '').replace(/^.*chess\.com\/(?:member|players?)\//i, '').replace(/\/.*$/, ''); this.typed = u; if (!/^[\w-]{2,40}$/.test(u)) { this.err = 'Enter your chess.com username, for example the name shown on your profile.'; return this.draw(); } await this.pull(u, +document.getElementById('cc-s').value); },
-    refresh() { this.pull(D.name, D.span, true); },
-    async pull(name, span, more) {
+    refresh() { this.pull(D.name, D.span); },
+    async pull(name, span) {
       if (this.busy) return; this.busy = 'import'; this.err = ''; this.prog = [0, 1, 0]; this.draw(); const user = name.toLowerCase();
       try {
         const list = (await get(API + encodeURIComponent(user) + '/games/archives')).archives || [], months = list.map(u => /\/(\d{4})\/(\d{2})$/.exec(u)).filter(Boolean).map(m => m[1] + '/' + m[2]).sort().reverse();
-        const now = new Date(), from = new Date(now.getFullYear(), now.getMonth() - span + 1, 1), min = span > 900 ? '' : `${from.getFullYear()}/${String(from.getMonth() + 1).padStart(2, '0')}`, old = more && D?.user === user ? D : null; let todo = months.filter(m => m >= min); if (old) todo = todo.filter(m => m >= old.last);
+        const now = new Date(), from = new Date(now.getFullYear(), now.getMonth() - span + 1, 1), min = span > 900 ? '' : `${from.getFullYear()}/${String(from.getMonth() + 1).padStart(2, '0')}`, old = D?.user === user ? D : null, have = new Set(old?.done || []), todo = months.filter(m => m >= min && !have.has(m)), thisMonth = months[0]; let slow = null;
         const games = new Map(); let shown = name, got = 0;
-        for (const [i, m] of todo.entries()) { this.prog = [i, todo.length, got]; this.drawProg(); const r = await get(API + encodeURIComponent(user) + '/games/' + m); for (const g of r.games || []) { const x = slim(g, user); if (!x) continue; games.set(x.id, x); got++; const w = g.white.username; shown = w.toLowerCase() === user ? w : g.black.username; } if (games.size >= MAX) break; }
+        for (const [i, m] of todo.entries()) { this.prog = [i, todo.length, got]; this.drawProg(); if (i) await wait(PACE); let r; try { r = await get(API + encodeURIComponent(user) + '/games/' + m); } catch (e) { if (!games.size && !old) throw e; slow = [e, todo.length - i]; break; } if (m !== thisMonth) have.add(m); for (const g of r.games || []) { const x = slim(g, user); if (!x) continue; games.set(x.id, x); got++; const w = g.white.username; shown = w.toLowerCase() === user ? w : g.black.username; } if (games.size >= MAX) break; }
         for (const g of old?.games || []) if (!games.has(g.id)) games.set(g.id, g); const all = [...games.values()].sort((a, b) => b.t - a.t).slice(0, MAX), before = new Set((old?.games || []).map(g => g.id));
         if (!all.length) throw new Error(months.length ? 'No standard chess games were found in that period. Try a longer one.' : 'That account has no finished games yet.');
-        const add = all.filter(g => !before.has(g.id)).length; D = { user, name: shown, span, last: months[0], at: Date.now(), games: all, scan: old?.scan || {}, found: old?.found || [], habits: {} }; idx = null; S.p.cc = shown; save(); if (!store()) this.err = 'Your browser has no room to keep the games, so they will be gone when you close the app.';
-        this.msg = old ? (add ? `${add} new game${add > 1 ? 's' : ''} added.` : 'You are up to date.') : `${all.length} games imported.`;
+        const add = all.filter(g => !before.has(g.id)).length; D = { user, name: shown, span, done: [...have], at: Date.now(), games: all, scan: old?.scan || {}, found: old?.found || [], habits: {} }; idx = null; S.p.cc = shown; save(); if (!store()) this.err = 'Your browser has no room to keep the games, so they will be gone when you close the app.';
+        this.msg = old ? (add ? `${add} new game${add > 1 ? 's' : ''} added.` : 'You are up to date.') : `${all.length} games imported.`; if (slow) this.err = `${slow[0].message} ${slow[1]} month${slow[1] > 1 ? 's are' : ' is'} still missing. Everything downloaded so far is saved, and Get new games will fetch the rest.`;
       } catch (e) { this.err = e.message; }
       this.busy = ''; if (ctx.active(this)) this.draw(); this.msg = '';
     },
@@ -130,7 +130,7 @@ export function makeGames(ctx) {
     kindSel() { return `<label>Which games<select id="cc-k" data-act="setKind">${opt(KINDS, kind())}</select></label>`; },
     form() { return `<form data-act="connect" class="key"><label for="cc-u"><b>Your chess.com username</b></label><input id="cc-u" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(this.typed ?? D?.name ?? S.p.cc ?? '')}"><div class="row"><select id="cc-s" aria-label="How far back" style="width:auto">${opt(SPANS, D?.span || 12)}</select><button class="go" ${this.busy ? 'disabled' : ''}>Get my games</button></div></form>`; },
     dHome() {
-      const load = this.busy === 'import' ? `<div class="say"><p id="cc-pt">Asking chess.com for your games.</p><progress id="cc-p" max="1" value="0"></progress></div>` : '';
+      const load = this.busy === 'import' ? `<div class="say"><p id="cc-pt">Asking chess.com for your games. Longer periods download slowly, one month at a time, because chess.com limits the speed.</p><progress id="cc-p" max="1" value="0"></progress></div>` : '';
       if (!D) return panel(`<h2>My chess.com games</h2><p>Bring in your past games to see how you really play each opening, what the better move was and why, and which tactics you missed.</p>${this.err_()}${load || this.form()}<p class="soft">Only your username is needed, never your password. Your games go straight from chess.com to this device.</p>`);
       const P = pool(), sc = c => { const l = P.filter(g => g.c === c), s = l.reduce((a, g) => a + g.s, 0); return l.length ? `<div><div class="big">${pct(s, l.length)}</div><span class="soft">as ${c === 'w' ? 'White' : 'Black'}, ${l.length} games</span></div>` : ''; }, L = this.lists();
       panel(`<h2>${esc(D.name)}’s games</h2>${this.err_()}${load}<div class="row" style="gap:12px 28px">${sc('w')}${sc('b')}</div><div class="fields">${this.kindSel()}</div>
